@@ -224,54 +224,83 @@ const projects: Array<{
   },
 ];
 
+/*
+  VARSAYILAN ŞİFRELER YOK (production):
+  - Var olan kullanıcıların şifresi hiçbir zaman değiştirilmez.
+  - Production'da admin yalnızca SEED_ADMIN_PASSWORD verilmişse oluşturulur.
+  - Demo hesaplar (user/depo) production'da yalnızca SEED_DEMO_USERS=true ise oluşturulur.
+*/
 async function seedUsers() {
-  const admin = await prisma.user.upsert({
-    where: { username: 'admin' },
-    update: { passwordHash: bcrypt.hashSync('admin123', 10), role: 'ADMIN', isActive: true },
-    create: { username: 'admin', passwordHash: bcrypt.hashSync('admin123', 10), role: 'ADMIN', isActive: true },
-  });
-  const user = await prisma.user.upsert({
-    where: { username: 'user' },
-    update: { passwordHash: bcrypt.hashSync('user123', 10), role: 'USER', isActive: true },
-    create: { username: 'user', passwordHash: bcrypt.hashSync('user123', 10), role: 'USER', isActive: true },
-  });
-  const depo = await prisma.user.upsert({
-    where: { username: 'depo' },
-    update: { passwordHash: bcrypt.hashSync('depo123', 10), role: 'USER', isActive: true },
-    create: { username: 'depo', passwordHash: bcrypt.hashSync('depo123', 10), role: 'USER', isActive: true },
-  });
-  console.log('  • Kullanıcılar: admin / user / depo');
-  return { admin, user, depo };
+  const isProduction = process.env.NODE_ENV === 'production';
+  const allowDemoUsers = !isProduction || process.env.SEED_DEMO_USERS === 'true';
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+
+  let admin = await prisma.user.findUnique({ where: { username: 'admin' } });
+
+  if (admin) {
+    console.log('  • admin kullanıcısı zaten var, şifresine dokunulmadı');
+  } else if (isProduction && !adminPassword) {
+    console.warn('  • UYARI: SEED_ADMIN_PASSWORD tanımlı değil, production\'da admin oluşturulmadı.');
+  } else {
+    const password = adminPassword || 'admin123';
+    admin = await prisma.user.create({
+      data: { username: 'admin', passwordHash: bcrypt.hashSync(password, 10), role: 'ADMIN', isActive: true },
+    });
+    console.log('  • admin kullanıcısı oluşturuldu (şifre .env içinden)');
+  }
+
+  const demoUsers: Array<{ id: number }> = [];
+
+  if (allowDemoUsers) {
+    for (const demo of [
+      { username: 'user', password: 'user123' },
+      { username: 'depo', password: 'depo123' },
+    ]) {
+      let record = await prisma.user.findUnique({ where: { username: demo.username } });
+      if (!record) {
+        record = await prisma.user.create({
+          data: {
+            username: demo.username,
+            passwordHash: bcrypt.hashSync(demo.password, 10),
+            role: 'USER',
+            isActive: true,
+          },
+        });
+        console.log(`  • Demo kullanıcı oluşturuldu: ${demo.username}`);
+      }
+      demoUsers.push({ id: record.id });
+    }
+  } else {
+    console.log('  • Demo kullanıcılar atlandı (production)');
+  }
+
+  return { admin, demoUsers };
 }
 
 async function seedCategories() {
+  let created = 0;
   for (const cat of categories) {
     const existing = await prisma.category.findUnique({ where: { id: cat.id } });
-    if (existing) {
-      await prisma.category.update({
-        where: { id: cat.id },
-        data: { name: cat.name, icon: cat.icon, color: cat.color, parentId: cat.parentId, formSchema: cat.formSchema, deletedAt: null },
-      });
-    } else {
-      await prisma.category.create({
-        data: { id: cat.id, name: cat.name, icon: cat.icon, color: cat.color, parentId: cat.parentId, formSchema: cat.formSchema },
-      });
-    }
+    // Var olan kategoriye dokunma (silinmiş kayıtları geri getirme).
+    if (existing) continue;
+    await prisma.category.create({
+      data: { id: cat.id, name: cat.name, icon: cat.icon, color: cat.color, parentId: cat.parentId, formSchema: cat.formSchema },
+    });
+    created++;
   }
   // Explicit id ile eklenen kayıtlar için sequence'i düzelt
   await prisma.$executeRawUnsafe(
     `SELECT setval(pg_get_serial_sequence('categories', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM categories), 1))`
   );
-  console.log(`  • Kategoriler: ${categories.length} adet`);
+  console.log(`  • Kategoriler: ${created} yeni (toplam ${categories.length})`);
 }
 
 async function seedSuppliers() {
   const map = new Map<string, number>();
   for (const s of suppliers) {
     const existing = await prisma.supplier.findFirst({ where: { name: s.name } });
-    const record = existing
-      ? await prisma.supplier.update({ where: { id: existing.id }, data: s })
-      : await prisma.supplier.create({ data: s });
+    // Var olan tedarikçi kaydı değiştirilmez.
+    const record = existing ?? (await prisma.supplier.create({ data: s }));
     map.set(s.name, record.id);
   }
   console.log(`  • Tedarikçiler: ${suppliers.length} adet`);
@@ -285,6 +314,7 @@ async function seedProducts(supplierMap: Map<string, number>) {
 
   for (const p of products) {
     const existing = await prisma.product.findFirst({ where: { productCode: p.code } });
+    // Var olan ürünün stok miktarı ve alanları korunur; yalnızca eksik ürün eklenir.
     const data = {
       categoryId: p.categoryId,
       productCode: p.code,
@@ -299,9 +329,7 @@ async function seedProducts(supplierMap: Map<string, number>) {
       deletedAt: null,
     };
 
-    const record = existing
-      ? await prisma.product.update({ where: { id: existing.id }, data })
-      : await prisma.product.create({ data: { ...data, version: 1 } });
+    const record = existing ?? (await prisma.product.create({ data: { ...data, version: 1 } }));
 
     if (existing) updated++; else created++;
     productIds.set(p.code, record.id);
@@ -311,8 +339,11 @@ async function seedProducts(supplierMap: Map<string, number>) {
   return productIds;
 }
 
-async function seedMovements(productIds: Map<string, number>, users: { admin: { id: number }; user: { id: number }; depo: { id: number } }) {
-  const staff = [users.admin.id, users.user.id, users.depo.id];
+async function seedMovements(productIds: Map<string, number>, staff: number[]) {
+  if (staff.length === 0) {
+    console.log('  • Stok hareketleri atlandı (kullanıcı yok)');
+    return;
+  }
   let created = 0;
 
   for (const [index, p] of products.entries()) {
@@ -352,7 +383,7 @@ async function seedMovements(productIds: Map<string, number>, users: { admin: { 
   console.log(`  • Stok hareketleri: ${created} adet eklendi`);
 }
 
-async function seedProjects(adminId: number, productIds: Map<string, number>) {
+async function seedProjects(adminId: number | null, productIds: Map<string, number>) {
   let createdProjects = 0;
   let assignments = 0;
 
@@ -429,12 +460,16 @@ async function main() {
   await seedCategories();
   const supplierMap = await seedSuppliers();
   const productIds = await seedProducts(supplierMap);
-  await seedMovements(productIds, users);
-  await seedProjects(users.admin.id, productIds);
+
+  const staffIds = [users.admin?.id, ...users.demoUsers.map((u) => u.id)].filter(
+    (id): id is number => typeof id === 'number'
+  );
+
+  await seedMovements(productIds, staffIds);
+  await seedProjects(users.admin?.id ?? null, productIds);
   await seedNotifications(productIds);
 
-  console.log('\nDemo verisi hazır.');
-  console.log('Giriş bilgileri → admin / admin123  |  user / user123  |  depo / depo123\n');
+  console.log('\nSeed tamamlandı. Şifreler loglara yazılmaz.');
 }
 
 main()

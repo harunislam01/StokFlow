@@ -1,10 +1,23 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import dotenv from 'dotenv';
 import prisma from '../lib/prisma';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'supersecretjwtkeyforstoksystem_2026_stok_electrom';
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'supersecretrefreshjwtkeyforstoksystem_2026_refresh';
+// Load .env before reading the secrets (imports run before index.ts calls dotenv).
+dotenv.config();
+
+// Anahtarlar production'da zorunludur (index.ts başlangıçta kontrol eder).
+// Geliştirme kolaylığı için yalnızca non-production ortamda yerel bir değer kullanılır.
+const isProduction = process.env.NODE_ENV === 'production';
+const DEV_JWT_SECRET = 'dev-only-insecure-jwt-secret-change-in-env';
+const DEV_REFRESH_SECRET = 'dev-only-insecure-refresh-secret-change-in-env';
+const JWT_SECRET = process.env.JWT_SECRET || (isProduction ? '' : DEV_JWT_SECRET);
+const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || (isProduction ? '' : DEV_REFRESH_SECRET);
+
+if (isProduction && (!JWT_SECRET || !JWT_REFRESH_SECRET)) {
+  throw new Error('JWT_SECRET ve JWT_REFRESH_SECRET production ortamında zorunludur');
+}
 
 export const login = async (req: Request, res: Response) => {
   try {
@@ -57,7 +70,7 @@ export const login = async (req: Request, res: Response) => {
       accessToken
     });
   } catch (error: any) {
-    console.error('Login error:', error);
+    console.error('Login error:', error instanceof Error ? error.message : 'unknown error');
     res.status(500).json({ error: 'Sunucu hatası oluştu' });
   }
 };
@@ -90,7 +103,7 @@ export const refreshToken = async (req: Request, res: Response) => {
       res.json({ accessToken: newAccessToken });
     });
   } catch (error: any) {
-    console.error('Refresh token error:', error);
+    console.error('Refresh token error:', error instanceof Error ? error.message : 'unknown error');
     res.status(500).json({ error: 'Sunucu hatası oluştu' });
   }
 };

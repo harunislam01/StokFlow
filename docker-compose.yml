@@ -35,6 +35,10 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-}
       # Demo data is useful locally; set to false to start with an empty database.
       SEED_ON_START: ${SEED_ON_START:-true}
+      # Local demo keeps working although NODE_ENV is production above.
+      # The production compose file uses secure defaults (no demo users).
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-admin123}
+      SEED_DEMO_USERS: ${SEED_DEMO_USERS:-true}
     ports:
       - "5000:5000"
     depends_on:

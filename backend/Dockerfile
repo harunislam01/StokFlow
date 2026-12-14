@@ -40,6 +40,8 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 # The Prisma CLI runs `migrate deploy` on start, so copy it from the build stage
 COPY --from=build /app/node_modules/prisma ./node_modules/prisma
 COPY --from=build /app/node_modules/@prisma ./node_modules/@prisma
+# `prisma generate` writes the client into node_modules/.prisma; @prisma/client loads it from there.
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=build /app/node_modules/.bin/prisma ./node_modules/.bin/prisma
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma

@@ -25,6 +25,16 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === 'production';
 
+// Fail fast: production must not start with missing or weak JWT secrets.
+if (isProduction) {
+  const requiredSecrets = ['JWT_SECRET', 'JWT_REFRESH_SECRET'] as const;
+  const weak = requiredSecrets.filter((name) => (process.env[name] || '').length < 32);
+  if (weak.length > 0) {
+    console.error(`[server]: ${weak.join(', ')} eksik veya 32 karakterden kısa. Sunucu başlatılmadı.`);
+    process.exit(1);
+  }
+}
+
 // Behind Nginx / reverse proxy: trust the first proxy so rate limiting and
 // cookies see the real client IP and protocol.
 app.set('trust proxy', 1);

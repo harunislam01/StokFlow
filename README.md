@@ -105,7 +105,9 @@ ElektromTech_Stok/
 │   │   ├── lib/              # Dexie.js Önbellek Mimarisi
 │   │   └── types/            # TypeScript Interface & Enum Tanımları
 │   └── Dockerfile
-├── docker-compose.yml        # Üretim & Geliştirme Konteyner Orkestrasyonu
+├── docker-compose.yml        # Yerel geliştirme / test konteynerleri
+├── docker-compose.prod.yml   # Sunucu (production) konteynerleri
+├── docs/production-runbook.md # Kurulum, migration ve yedekleme adımları
 └── README.md
 ```
 
@@ -115,20 +117,22 @@ ElektromTech_Stok/
 
 ### 🐳 Yöntem A: Docker Compose İle (Önerilen)
 
-Tüm sistemi (PostgreSQL veritabanı, Backend API ve Nginx Frontend) tek komutla ayağa kaldırabilirsiniz:
+Yerel test için `docker-compose.yml`, sunucu için `docker-compose.prod.yml` kullanılır.
 
 ```bash
 # 1. Depoyu klonlayın
-git clone https://github.com/mhmtdmr155/StockFlow.git
-cd StockFlow
+git clone https://github.com/harunislam01/StokFlow.git
+cd StokFlow
 
-# 2. Docker Konteynerlarını Başlatın
-docker-compose up -d --build
+# 2. Yerel yığını başlatın (demo hesaplar açık)
+docker compose up -d --build
 ```
 
 Uygulama yayında:
-- 🌐 **Frontend (Production):** [http://localhost](http://localhost) (Port 80)
+- 🌐 **Frontend:** [http://localhost](http://localhost) (Port 80)
 - 🔌 **Backend API:** [http://localhost:5000](http://localhost:5000)
+
+> Yerel yığında `admin` / `admin123` hazır gelir. Bu hesap production dosyasında oluşmaz (bkz. aşağıdaki bölüm).
 
 ---
 
@@ -166,31 +170,39 @@ Seed; kategori ağacını, 5 tedarikçiyi, 50+ gerçekçi elektronik bileşeni, 
 | `user` | `user123` | Kullanıcı |
 | `depo` | `depo123` | Kullanıcı (depo) |
 
-> ⚠️ Canlıya almadan önce bu şifreleri değiştirin veya demo kullanıcılarını silin.
+> ⚠️ Bu demo hesaplar yalnızca yerel yığın içindir. `docker-compose.prod.yml` içinde demo hesaplar varsayılan olarak kapalıdır ve `admin` yalnızca `SEED_ADMIN_PASSWORD` verilirse oluşur.
 
 ---
 
 ## 🚢 Production'a Dağıtım
 
-### Docker Compose ile
+Ayrıntılı adımlar (migration, yedekleme, geri yükleme) için `docs/production-runbook.md` dosyasına bakın.
+
 ```bash
-cp .env.example .env        # POSTGRES_PASSWORD ve gerekirse CORS_ORIGIN doldurun
-# backend/.env.production içine aşağıdaki değerleri girin
-docker compose -f docker-compose.prod.yml up -d --build
+cp .env.example .env                 # değerleri doldurun (aşağıdaki tablo)
+docker compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml up -d db
+# Mevcut (db push ile kurulmuş) bir veritabanı varsa: runbook bölüm 2
+docker compose -f docker-compose.prod.yml up -d
 ```
 
-`backend/.env.production` içinde bulunması gerekenler:
+Kök `.env` içinde bulunması gerekenler:
 
 | Değişken | Açıklama |
 | --- | --- |
-| `DATABASE_URL` | Compose tarafından override edilir, yerelde kullanılır |
-| `JWT_SECRET` / `JWT_REFRESH_SECRET` | Mutlaka rastgele ve uzun değerlerle değiştirin |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web push bildirimleri için (`npx web-push generate-vapid-keys`) |
-| `CORS_ORIGIN` | Frontend farklı domainde ise, örn. `https://stok.firma.com` |
+| `POSTGRES_PASSWORD` | Zorunlu. Yalnızca harf, rakam, `-`, `_` kullanın. |
+| `JWT_SECRET` / `JWT_REFRESH_SECRET` | Zorunlu, en az 32 karakter ve birbirinden farklı. Eksikse backend başlamaz. |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web push bildirimleri için (`npx web-push generate-vapid-keys`). |
+| `CORS_ORIGIN` | Aynı origin (nginx `/api` proxy) için boş bırakın; farklı domain varsa tam URL yazın. |
+| `APP_PORT` | Varsayılan `80`. Host nginx `nginx.prod.conf` bu porta proxy yapar. |
+| `SEED_ON_START` | Varsayılan `false`. Sadece ilk açılışta `true` yapın. |
+| `SEED_ADMIN_PASSWORD` | İlk admin şifresi. Boşsa ve admin yoksa admin oluşturulmaz. |
+| `SEED_DEMO_USERS` | Varsayılan `false`. Production'da demo hesap açılmaz. |
 
 Notlar:
-- Backend ilk açılışta `prisma db push` + idempotent seed çalıştırır, ardından `node dist/index.js` ile başlar.
-- `GET /health` endpoint'i container healthcheck'i olarak kullanılır.
+- Backend açılışta `prisma migrate deploy` çalıştırır, ardından `SEED_ON_START=true` ise seed, sonra `node dist/index.js` başlar. `migrate reset` kullanılmaz.
+- Seed var olan kayıtları ezmez: kullanıcı şifresi, ürün stoğu ve kategori/tedarikçi kayıtları korunur.
+- `GET /health` endpoint'i backend healthcheck'i olarak kullanılır; frontend backend sağlıklı olmadan başlamaz.
 - Production'da çerezler `secure` işaretlenir; bu yüzden HTTPS zorunludur (`nginx.prod.conf` + Let's Encrypt).
 - Frontend production build'i `/api` same-origin yolunu kullanır; API başka domaindeyse `npm run build` öncesi `VITE_API_URL` verin.
 
