@@ -2,4 +2,11 @@ node_modules
 dist
 .git
 .env
+.env.*
 *.log
+prisma/migrations_old
+check-db.js
+test-api.js
+coverage
+.vscode
+.idea

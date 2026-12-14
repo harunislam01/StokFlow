@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icon.svg', 'logo.png'],
+      includeAssets: ['icon.svg', 'favicon-32.png', 'favicon-192.png', 'favicon-512.png', 'apple-touch-icon-180.png'],
       manifest: {
         name: 'StockFlow',
         short_name: 'StockFlow',
@@ -18,8 +18,14 @@ export default defineConfig({
         display: 'standalone',
         icons: [
           {
-            src: 'logo.png',
-            sizes: '192x192 512x512',
+            src: 'favicon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: 'favicon-512.png',
+            sizes: '512x512',
             type: 'image/png',
             purpose: 'any'
           },
@@ -36,14 +42,14 @@ export default defineConfig({
             short_name: 'Stok',
             description: 'Hızlıca stok listesini görüntüle',
             url: '/',
-            icons: [{ src: 'logo.png', sizes: '192x192' }]
+            icons: [{ src: 'favicon-192.png', sizes: '192x192' }]
           },
           {
             name: 'Yeni Ürün Ekle',
             short_name: 'Yeni',
             description: 'Yeni bir ürün ekle',
             url: '/product/new',
-            icons: [{ src: 'logo.png', sizes: '192x192' }]
+            icons: [{ src: 'favicon-192.png', sizes: '192x192' }]
           }
         ]
       },

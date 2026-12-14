@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import { Package, Boxes, Warehouse, Cpu, Database, Barcode, Layers } from 'lucide-react';
+import { Boxes, Warehouse, Cpu, Database, Barcode, Layers } from 'lucide-react';
 import { login } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
@@ -64,9 +64,7 @@ export const LoginPage = () => {
 
       <Card className="relative z-10 w-full max-w-sm rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/[0.05]">
         <CardHeader className="space-y-1 items-center pb-4">
-          <div className="bg-blue-50 p-3.5 rounded-full mb-2">
-            <Package className="h-7 w-7 text-blue-600" />
-          </div>
+          <img src="/logo.png" alt="StockFlow Logo" className="h-14 w-14 mb-2 object-contain" />
           <CardTitle className="text-2xl font-bold tracking-tight text-slate-900">
             StockFlow
           </CardTitle>
@@ -86,7 +84,7 @@ export const LoginPage = () => {
               <Input
                 id="username"
                 type="text"
-                placeholder="admin"
+                placeholder="kullanıcı adı"
                 className={`h-12 text-base rounded-xl ${form.formState.errors.username ? 'border-red-500' : ''}`}
                 {...form.register('username')}
               />

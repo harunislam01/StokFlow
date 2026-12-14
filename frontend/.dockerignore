@@ -2,5 +2,12 @@ node_modules
 dist
 dev-dist
 .git
+# .env.production is required by `vite build`, so only the local .env is excluded
 .env
 *.log
+e2e
+playwright.config.ts
+coverage
+.vscode
+.idea
+_theme_cleanup.js

@@ -1,66 +1,68 @@
-version: '3.8'
-
 services:
-  postgres:
+  db:
     image: postgres:15-alpine
-    container_name: electromtech_postgres_prod
+    container_name: stockflow_db
     restart: always
     environment:
       POSTGRES_USER: postgres
-      # Set POSTGRES_PASSWORD in a root .env file before deploying (see .env.example).
-      # Use a URL-safe value (letters, digits, - and _) so it fits in DATABASE_URL.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - create a .env file}
-      POSTGRES_DB: electromtech_stok
-    # Bind database port only to localhost (127.0.0.1) for security.
-    # This prevents direct access to the database from the public internet.
+      POSTGRES_DB: ${POSTGRES_DB:-electromtech_stok}
+    # Bind the database port to localhost only; the app reaches it over the Docker network.
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
-      - postgres_data_prod:/var/lib/postgresql/data
+      # Named volume: data survives container removal and image updates.
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d electromtech_stok"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-electromtech_stok}"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 20s
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: electromtech_backend_prod
+    container_name: stockflow_backend
     restart: always
-    # Load production environment file
-    env_file:
-      - ./backend/.env.production
     environment:
-      PORT: 5000
       NODE_ENV: production
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/electromtech_stok?schema=public
-      # Leave empty when the frontend is served through the same origin (Nginx /api proxy).
+      PORT: 5000
+      # Host name `db` is the service name above, resolved by Docker DNS.
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-electromtech_stok}?schema=public
+      # Leave empty when the frontend is served through the same origin (nginx /api proxy).
       CORS_ORIGIN: ${CORS_ORIGIN:-}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required - create a .env file}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required - create a .env file}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      # Set to true only for a first run that should create the demo/test data.
+      SEED_ON_START: ${SEED_ON_START:-false}
     expose:
       - "5000"
     depends_on:
-      postgres:
+      db:
         condition: service_healthy
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: electromtech_frontend_prod
+    container_name: stockflow_frontend
     restart: always
-    # Exposes port 80 to the host. In a production server, you can proxy this 
-    # to port 443 with SSL/HTTPS using Nginx or Caddy on the host system.
+    # Container port is 8080 because nginx runs as a non-root user.
     ports:
-      - "80:80"
+      - "${APP_PORT:-80}:8080"
     depends_on:
-      - backend
+      backend:
+        condition: service_started
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 15s
 
 volumes:
-  postgres_data_prod:
+  pgdata:

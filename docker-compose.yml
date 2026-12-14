@@ -1,20 +1,21 @@
-version: '3.8'
+# Development / local test stack. For a server deployment use docker-compose.prod.yml.
+# Secrets come from ./backend/.env (see .env.example for the full list).
 
 services:
-  postgres:
+  db:
     image: postgres:15-alpine
-    container_name: electromtech_postgres
+    container_name: stockflow_db_dev
     restart: always
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: electromtech_stok
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-electromtech_stok}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d electromtech_stok"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-electromtech_stok}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -23,33 +24,34 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: electromtech_backend
+    container_name: stockflow_backend_dev
     restart: always
+    env_file:
+      - ./backend/.env
     environment:
+      NODE_ENV: production
       PORT: 5000
-      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/electromtech_stok?schema=public}
-
-
-      JWT_SECRET: supersecretjwtkeyforstoksystem_2026_stok_electrom
-      JWT_REFRESH_SECRET: supersecretrefreshjwtkeyforstoksystem_2026_refresh
-      VAPID_PUBLIC_KEY: BPexBxvsYDImEA7HVk-B5tLwSh62cp8GEyoQ4R3H7KJutWfj4kAP3m0J5JCanh2b0rXUGgQ7JVuRNrfT59NjPiM
-      VAPID_PRIVATE_KEY: fi7WMiRYkfw80Yo49VDopQSEBtef1JILIhwh2l4zpSc
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-electromtech_stok}?schema=public
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      # Demo data is useful locally; set to false to start with an empty database.
+      SEED_ON_START: ${SEED_ON_START:-true}
     ports:
       - "5000:5000"
     depends_on:
-      postgres:
+      db:
         condition: service_healthy
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: electromtech_frontend
+    container_name: stockflow_frontend_dev
     restart: always
     ports:
-      - "80:80"
+      - "${APP_PORT:-80}:8080"
     depends_on:
-      - backend
+      backend:
+        condition: service_started
 
 volumes:
-  postgres_data:
+  pgdata:

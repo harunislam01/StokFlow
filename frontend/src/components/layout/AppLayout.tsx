@@ -77,9 +77,7 @@ export const Header = () => {
 
       {/* Logo */}
       <div className="flex items-center gap-2.5 md:w-60 shrink-0">
-        <div className="p-1 rounded-xl bg-blue-50">
-          <img src={logoUrl} alt="Logo" className="h-7 w-7 rounded-lg object-cover" />
-        </div>
+        <img src={logoUrl} alt="Logo" className="h-10 w-10 shrink-0 object-contain" />
         <span className="hidden md:block font-bold text-sm tracking-tight text-blue-800">
           StockFlow
         </span>
@@ -165,9 +163,7 @@ export const Sidebar = () => {
     ">
       {/* Logo area */}
       <div className="flex items-center gap-3 h-16 px-5 border-b border-slate-100 shrink-0">
-        <div className="p-1.5 rounded-xl bg-blue-50">
-          <img src={logoUrl} alt="Logo" className="h-8 w-8 rounded-lg object-cover" />
-        </div>
+        <img src={logoUrl} alt="Logo" className="h-10 w-10 shrink-0 object-contain" />
         <div>
           <p className="text-sm font-bold leading-tight text-slate-800">
             StockFlow
